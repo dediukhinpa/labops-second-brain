@@ -237,6 +237,39 @@ def _resolve_note_path(vault_root: str, scope: str, prefix: str, title: str) -> 
     raise ValueError(f"No free note path for title '{title}' in {scope}")
 
 
+def _resolve_handoff_path(vault_root: str, stem: str, document: str) -> str:
+    """Pick the vault-relative path for a handoff without clobbering another one.
+
+    ЗАЧЕМ: имя файла содержит только пару агентов и дату, поэтому вторая выгрузка
+    за день молча затирала первую (замер 2026-12-17 на живом хосте: от 32 выгрузок
+    осталось 17 файлов). Сравниваем текст целиком, а не заголовок: две передачи с
+    одинаковым заголовком и разным текстом -- это разные передачи. Повтор того же
+    текста возвращает прежний путь и дубля не создаёт.
+
+    Args:
+        vault_root: Absolute path of the vault.
+        stem: File name without extension, ``<from>-to-<to>-<date>``.
+        document: Heading and body, without the frontmatter.
+
+    Returns:
+        ``inbox/<stem>.md`` or ``inbox/<stem>-N.md`` with the first free N.
+
+    Raises:
+        ValueError: No free name within ``MAX_PATH_SUFFIX``.
+    """
+    for n in range(1, MAX_PATH_SUFFIX + 1):
+        suffix = "" if n == 1 else f"-{n}"
+        rel_path = f"inbox/{stem}{suffix}.md"
+        abs_path = validate_path(rel_path, vault_root)
+        if not abs_path.exists():
+            return rel_path
+        # Шапку не сравниваем: в ней время записи, оно отличается у любого повтора.
+        # Байты, а не текст: чтение текстом меняет \r\n и повтор не узнаётся.
+        if abs_path.read_bytes().endswith(f"---\n{document}".encode("utf-8")):
+            return rel_path
+    raise ValueError(f"No free handoff path for '{stem}'")
+
+
 def _today_iso() -> str:
     """Return today's date as YYYY-MM-DD."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -1245,7 +1278,10 @@ def register_tools(
                 f"Agent '{agent_ctx.agent}' cannot write to {scope}"
             )
 
-        rel_path = f"{scope}/{from_agent}-to-{to_agent}-{_today_iso()}.md"
+        document = f"\n# {title}\n\n{body}\n"
+        rel_path = _resolve_handoff_path(
+            vault_root, f"{from_agent}-to-{to_agent}-{_today_iso()}", document,
+        )
         abs_path = validate_path(rel_path, vault_root)
 
         fm = {
@@ -1256,7 +1292,7 @@ def register_tools(
             "tags": ["handoff"],
             "related": [],
         }
-        content = _build_frontmatter(fm) + f"\n# {title}\n\n{body}\n"
+        content = _build_frontmatter(fm) + document
         content_hash = _sha256(content)
 
         doc_id, changed = await _upsert_document(

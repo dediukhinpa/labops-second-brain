@@ -57,7 +57,7 @@ All three speak MCP over HTTP using FastMCP's `streamable-http` transport. They 
 | `create_decision_note` | `decisions` | Decision records (context, decision, consequences, alternatives) |
 | `create_error_pattern_note` | `error-patterns` | Recurring failure modes (symptom, root cause, fix) |
 | `create_knowledge_note` | `knowledge` | Reference knowledge: how-tos, tool facts, external-source digests (optional `source_url`) |
-| `create_handoff` | `inbox` | Inter-session handoff notes |
+| `create_handoff` | `inbox` | Inter-session handoff notes; several per day get `-2`, `-3`, ... |
 | `append_daily_log` | `daily` | Daily journal entry append |
 | `supersede_decision` | `decisions` | Mark an old decision as superseded, link to the new one |
 | `update_document` | (caller's scope) | Patch an existing file by path |
