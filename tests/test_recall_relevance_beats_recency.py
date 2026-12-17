@@ -79,3 +79,30 @@ def test_rrf_fuse_uses_the_configured_k() -> None:
     merged = _rrf_fuse([row], [], vec_weight=0.6, fts_weight=0.4)
 
     assert merged[1]["rrf"] == 1.0 / (_RRF_K + 1)
+
+
+def test_exact_knowledge_note_beats_weaker_decision() -> None:
+    """Точная справочная заметка выше решения, которое подходит хуже.
+
+    Наблюдённый случай 2026-12-17: вес решений 2.0 ставил их выше любой справки.
+    """
+    knowledge = _final_score(vec_rank=1, source_type="knowledge", hours_ago=HOURS_FRESH)
+    decision = _final_score(vec_rank=3, source_type="decision", hours_ago=HOURS_FRESH)
+
+    assert knowledge > decision
+
+
+def test_decision_still_wins_at_equal_relevance() -> None:
+    """При равной релевантности решение остаётся выше справки."""
+    knowledge = _final_score(vec_rank=1, source_type="knowledge", hours_ago=HOURS_FRESH)
+    decision = _final_score(vec_rank=1, source_type="decision", hours_ago=HOURS_FRESH)
+
+    assert decision > knowledge
+
+
+def test_raw_handoff_does_not_outrank_written_notes() -> None:
+    """Сырая выгрузка дневника не вытесняет готовую заметку рядом по смыслу."""
+    handoff = _final_score(vec_rank=1, source_type="handoff", hours_ago=HOURS_FRESH)
+    knowledge = _final_score(vec_rank=5, source_type="knowledge", hours_ago=HOURS_OLD)
+
+    assert knowledge > handoff
