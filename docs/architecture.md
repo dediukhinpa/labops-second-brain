@@ -57,7 +57,7 @@ All three speak MCP over HTTP using FastMCP's `streamable-http` transport. They 
 | `create_decision_note` | `decisions` | Decision records (context, decision, consequences, alternatives) |
 | `create_error_pattern_note` | `error-patterns` | Recurring failure modes (symptom, root cause, fix) |
 | `create_knowledge_note` | `knowledge` | Reference knowledge: how-tos, tool facts, external-source digests (optional `source_url`) |
-| `create_handoff` | `inbox` | Inter-session handoff notes |
+| `create_handoff` | `inbox` | Inter-session handoff notes; several per day get `-2`, `-3`, ... |
 | `append_daily_log` | `daily` | Daily journal entry append |
 | `supersede_decision` | `decisions` | Mark an old decision as superseded, link to the new one |
 | `update_document` | (caller's scope) | Patch an existing file by path |
@@ -223,10 +223,10 @@ Multiply by a per-scope weight from `services/memory_router_mcp/source_weights.p
 | Scope | Default weight |
 |---|---|
 | `error-patterns` | 3.0 |
-| `decisions` | 1.5 |
-| `knowledge` | 1.2 |
-| `projects` | 1.0 |
-| `daily` | 0.8 |
+| `decisions` | 1.2 |
+| `knowledge` | 1.1 |
+| `projects` | 1.1 |
+| `daily` | 0.0 (excluded) |
 | `inbox` | 0.5 |
 
 Rationale: a query like "how do we redeploy the recall service" should preferentially surface a knowledge write-up over a daily-log mention. A query about a past failure mode should bias toward error-patterns. The weights are a default — tune them in `source_weights.py` for your usage.
