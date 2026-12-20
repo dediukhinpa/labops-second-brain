@@ -183,10 +183,12 @@ The helper takes the brain's paths from `/etc/second_brain/token-helper.conf`
 (written by root), accepts only canonical scopes and rejects `*`, so the rule
 cannot be turned into an admin token. `create-agent` calls it automatically.
 
-The rule is granted to `AGENT_OS_USER`, defaulting to the user who ran
-`sudo bash scripts/install.sh`. When the agents live under a different user,
-install with `AGENT_OS_USER=<user> sudo -E bash scripts/install.sh` or re-run
-the installer on that host.
+The rule is granted to `AGENT_OS_USER`. When it is empty, the installer takes the
+swarm user recorded by the agent-architecture installer
+(`/etc/sudoers.d/labops-agent-systemd-<user>`), so running as plain root works
+too; with no swarm on the host yet, it takes the user who ran `sudo`. If there is
+no user to pick, or several, the rule is skipped and the installer ends with a
+warning. Then run, as root: `AGENT_OS_USER=<user> bash scripts/install.sh`.
 
 To add more agents later (e.g. `coder-agent`, `reviewer-agent`, a research bot), re-run with the appropriate scopes.
 
