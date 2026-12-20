@@ -21,6 +21,8 @@ set -o pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/sync-repo.sh"
 # shellcheck source=lib/retire-vault-folders.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/retire-vault-folders.sh"
+# shellcheck source=lib/agent-os-user.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/agent-os-user.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -67,6 +69,9 @@ fi
 
 say "2. Loading .env"
 
+# В .env из .env.example строка AGENT_OS_USER= пустая и затёрла бы значение из
+# командной строки — а именно так его велят передать подсказки ниже.
+REQUESTED_AGENT_USER="${AGENT_OS_USER:-}"
 if [ -f "$REPO_ROOT/.env" ]; then
   set -a
   # shellcheck disable=SC1091
@@ -75,6 +80,10 @@ if [ -f "$REPO_ROOT/.env" ]; then
   ok ".env loaded"
 else
   note ".env not present, falling back to environment + defaults"
+fi
+
+if [ -n "$REQUESTED_AGENT_USER" ]; then
+  AGENT_OS_USER="$REQUESTED_AGENT_USER"
 fi
 
 # Canonical env var names (single source of truth).
@@ -584,8 +593,10 @@ say "15b. agent token helper"
 TOKEN_HELPER_SRC="$INSTALL_DIR/scripts/labops-issue-agent-token.sh"
 TOKEN_HELPER="/usr/local/sbin/labops-issue-agent-token"
 TOKEN_HELPER_CONF="$ETC_DIR/token-helper.conf"
-# Кому выдаём право: AGENT_OS_USER, иначе тот, кто запустил sudo bash install.sh.
-: "${AGENT_OS_USER:=${SUDO_USER:-}}"
+# Кому выдаём право — см. lib/agent-os-user.sh. Не нашли — пусто, ниже предупредим.
+AGENT_OS_USER="$(resolve_agent_os_user "${AGENT_OS_USER:-}" "${SUDO_USER:-}" /etc/sudoers.d)" \
+  || AGENT_OS_USER=""
+TOKEN_RIGHT_GRANTED=0
 
 if [ ! -f "$TOKEN_HELPER_SRC" ]; then
   warn "нет $TOKEN_HELPER_SRC — агентам придётся выдавать токены вручную"
@@ -600,7 +611,7 @@ else
   ok "хелпер выдачи токенов: $TOKEN_HELPER"
 
   if [ -z "$AGENT_OS_USER" ] || [ "$AGENT_OS_USER" = "root" ] || ! id "$AGENT_OS_USER" >/dev/null 2>&1; then
-    note "не задан AGENT_OS_USER — правило sudo не выдано; агенту: AGENT_OS_USER=<user> bash scripts/install.sh"
+    warn "пользователь агентов не определён (AGENT_OS_USER='$AGENT_OS_USER') — правило sudo не выдано"
   elif ! command -v visudo >/dev/null 2>&1; then
     warn "нет visudo — правило sudo для $AGENT_OS_USER не выдано"
   else
@@ -615,6 +626,7 @@ else
     if visudo -cf "$SUDOERS_TOKEN_TMP" >/dev/null 2>&1; then
       install -m 440 -o root -g root "$SUDOERS_TOKEN_TMP" \
         "/etc/sudoers.d/labops-issue-agent-token-$AGENT_OS_USER"
+      TOKEN_RIGHT_GRANTED=1
       ok "scoped sudo для $AGENT_OS_USER: только $TOKEN_HELPER"
     else
       warn "sudoers-файл для $AGENT_OS_USER не прошёл проверку — токены выдавайте вручную"
@@ -658,3 +670,10 @@ Vault:   $VAULT_ROOT
 Secrets: $INSTALL_DIR/secrets/ (mode 0600)
 
 EOF
+
+# Повторяем в самом конце: в середине вывода предупреждение терялось, и о
+# пропущенном праве узнавали по новому агенту без общей памяти.
+if [ "$TOKEN_RIGHT_GRANTED" -ne 1 ]; then
+  warn "новые агенты будут создаваться БЕЗ общей памяти: их пользователю не выдано право на токены"
+  warn "исправить (от root): AGENT_OS_USER=<пользователь агентов> bash scripts/install.sh"
+fi
